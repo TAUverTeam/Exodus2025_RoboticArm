@@ -45,6 +45,25 @@ ros2 launch arm_controller arm.launch.py use_fake_hardware:=false
 ros2 launch arm_moveit_config moveit.launch.py use_fake_hardware:=false
 ```
 
+### Launch arguments (`moveit.launch.py`)
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `use_fake_hardware` | `false` | `true` = fake motors (simulation) |
+| `use_gripper` | `true` | Include the Dynamixel gripper |
+| `can_interface` | `slcan0` | CAN interface (real hardware only) |
+| `launch_ros2_control` | `true` | Start ros2_control + controllers |
+| `launch_internal_robot_state_publisher` | `false` | Start robot_state_publisher (TF for every link) |
+| `launch_internal_joint_state_publisher` | `true` | With fake hardware, also start joint_state_publisher. Set `false` together with `launch_internal_robot_state_publisher:=true`, otherwise it publishes all-zero joints next to the real `/joint_states` |
+| `use_rviz` | `true` | `false` = headless |
+| `rviz_config` | `config/moveit.rviz` | RViz config file |
+
+Simulation with TF and without the extra publisher:
+```bash
+ros2 launch arm_moveit_config moveit.launch.py use_fake_hardware:=true \
+  launch_internal_robot_state_publisher:=true launch_internal_joint_state_publisher:=false
+```
+
 ## TODO: Complete Configuration
 
 ### 1. SRDF Configuration (`config/arm.srdf`)
