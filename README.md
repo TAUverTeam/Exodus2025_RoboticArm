@@ -13,6 +13,9 @@ A ROS2 control system for a 5-DOF robotic arm using CubeMars AK series motors.
 | Controllers and main launch files | `src/arm_controller` |
 | Camera and object detection (ZED, YOLO, ArUco) | `src/arm_vision` |
 | Single-motor test files (see its README) | `src/arm_motor_test` |
+| Lab UI for running and recording experiments (simulation) | `src/arm_lab_ui` |
+| Docker image, simulation in one command, CI | `docker/`, `compose.yaml`, `.github/workflows` |
+| Gripper heads and their finger gap in mm | `src/arm_description/config/gripper_heads.yaml` |
 
 Start every task on a new branch from `main` and merge back through a Pull Request.
 The last known working state before the 2026 cleanup is tagged `arm-working-2026-05-26`.
@@ -51,6 +54,22 @@ Launch files and configurations for bringing up the complete system.
 - Main launch file with fake/real hardware switching
 - Controller configurations
 - See [arm_controller/README.md](src/arm_controller/README.md) for usage instructions
+
+### `arm_lab_ui`
+Web UI (port 5871) for running and recording experiments on the arm in simulation. It starts the
+MoveIt launch above with fake hardware, and reads joints, limits, poses and the gripper from the
+packages above. See [arm_lab_ui/README.md](src/arm_lab_ui/README.md).
+
+## Simulation in Docker (no ROS install needed)
+
+Simulation only (fake hardware). Linux or Windows 11 + WSL2:
+
+```bash
+docker compose up --build        # first time ~10 min; afterwards: docker compose up
+```
+
+Open http://localhost:5871 and press **Start arm simulation**. RViz opens if a display is
+available. Details, development mode and CI: [docker/README.md](docker/README.md).
 
 ## Quick Start
 

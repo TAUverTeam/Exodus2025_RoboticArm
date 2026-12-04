@@ -1,0 +1,40 @@
+# Demo experiment: exercise every arm joint and the gripper, recording joint telemetry.
+# Run from the UI (Experiments tab) or: curl -X POST localhost:5871/api/experiments/arm_joint_sweep.yaml/run
+name: Arm joint sweep
+description: >
+  Go home, move each joint +/-0.5 rad one at a time, open/close the gripper, return home.
+  Useful as a smoke test of planning + execution and as a template for new experiments.
+requires: [arm]
+record:
+  rate_hz: 20          # telemetry samples per second written to telemetry.csv
+on_error: abort        # abort | continue
+steps:
+  - do: arm.move_named
+    with: {name: home}
+  - do: mark
+    with: {label: start-sweep}
+  - do: arm.move_joints
+    name: Joint_1 +0.5
+    with: {positions: {Joint_1: 0.5}, velocity_scaling: 0.5}
+  - do: arm.move_joints
+    name: Joint_2 +0.5
+    with: {positions: {Joint_2: 0.5}, velocity_scaling: 0.5}
+  - do: arm.move_joints
+    name: Joint_3 -0.5
+    with: {positions: {Joint_3: -0.5}, velocity_scaling: 0.5}
+  - do: arm.move_joints
+    name: Joint_4 +0.5
+    with: {positions: {Joint_4: 0.5}, velocity_scaling: 0.5}
+  - do: arm.move_joints
+    name: Joint_5 +0.5
+    with: {positions: {Joint_5: 0.5}, velocity_scaling: 0.5}
+  - do: wait
+    with: {seconds: 1}
+  - do: arm.gripper
+    with: {command: open}
+  - do: arm.gripper
+    with: {command: close}
+  - do: arm.move_named
+    with: {name: home}
+  - do: mark
+    with: {label: end-sweep}

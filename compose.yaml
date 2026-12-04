@@ -1,0 +1,44 @@
+# Exodus arm: simulation + lab UI in Docker.
+#
+#   docker compose up --build        # first time: builds the image from this repo (~10 min)
+#   docker compose up                # afterwards
+#   open http://localhost:5871       # lab UI -> "Start arm simulation"
+#
+# Or use the image CI publishes from main instead of building:
+#   docker compose pull && docker compose up
+#
+# SIMULATION ONLY: no devices, no privileged mode, no CAN / USB.
+# Linux and Windows (WSL2) only for now (host networking, X11 for RViz). See docker/README.md.
+
+name: arm-lab
+
+services:
+  lab:
+    image: ghcr.io/tauverteam/exodus2025_roboticarm/arm-lab:latest
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    network_mode: host        # ROS 2 (DDS) discovery with the host and other containers
+    ipc: host                 # Fast DDS shared-memory transport
+    init: true                # forwards Ctrl+C / docker stop to the lab UI, reaps processes
+    stop_grace_period: 30s    # the lab UI stops the launches it started before exiting
+    environment:
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-42}    # not 10: that is the real rover's domain
+      LAB_UI_PORT: ${LAB_UI_PORT:-5871}
+      LAB_UI_AUTOSTART: ${LAB_UI_AUTOSTART:-}  # e.g. arm_sim to start the arm immediately
+      LAB_UI_RVIZ: ${LAB_UI_RVIZ:-auto}        # auto = open RViz if a display is available
+      LAB_UI_SIM: "true"
+      LAB_UI_EXPERIMENTS_DIR: /experiments
+      LAB_UI_RUNS_DIR: /runs
+      DISPLAY: ${DISPLAY:-:0}
+      QT_X11_NO_MITSHM: "1"
+      LIBGL_ALWAYS_SOFTWARE: ${LIBGL_ALWAYS_SOFTWARE:-1}
+    volumes:
+      - ./src/arm_lab_ui/experiments:/experiments   # edit experiments without rebuilding
+      - ./lab_runs:/runs                            # recorded data (git-ignored)
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw            # X11 socket for RViz (Linux / WSLg)
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:${LAB_UI_PORT:-5871}/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3

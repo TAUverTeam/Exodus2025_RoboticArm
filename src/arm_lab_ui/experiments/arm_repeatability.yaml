@@ -1,0 +1,22 @@
+# Demo experiment: repeatability test - visit the same target 3 times from home.
+# telemetry.csv lets you compare the final joint positions of each repetition.
+name: Arm repeatability
+description: Move home -> fixed target three times and record the arrival positions.
+requires: [arm]
+record:
+  rate_hz: 50
+steps:
+  - do: arm.move_named
+    with: {name: home}
+  - repeat: 3
+    steps:
+      - do: arm.move_joints
+        with:
+          positions: {Joint_1: 0.8, Joint_2: 0.4, Joint_3: -0.6, Joint_4: 0.3, Joint_5: 0.0}
+          velocity_scaling: 0.6
+      - do: wait
+        with: {seconds: 1.0}
+      - do: mark
+        with: {label: at-target}
+      - do: arm.move_named
+        with: {name: home, velocity_scaling: 0.6}

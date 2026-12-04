@@ -1,0 +1,84 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /MotionPlanning1
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.1
+      Plane Cell Count: 20
+      Reference Frame: world
+    - Class: moveit_rviz_plugin/MotionPlanning
+      Name: MotionPlanning
+      Enabled: true
+      Move Group Namespace: ""
+      Robot Description: robot_description
+      Planning Scene Topic: /monitored_planning_scene
+      Planned Path:
+        # Preview ("plan only") animation: real speed, distinct translucent green ghost.
+        Color Enabled: true
+        Robot Color: 60; 220; 120
+        Robot Alpha: 0.45
+        Interrupt Display: true
+        Loop Animation: false
+        Show Robot Visual: true
+        Show Trail: false
+        State Display Time: REALTIME
+        Trajectory Topic: /display_planned_path
+      Scene Geometry:
+        Scene Alpha: 0.9
+        Show Scene Geometry: true
+      Scene Robot:
+        Robot Alpha: 1
+        Show Robot Visual: true
+        Show Robot Collision: false
+      Planning Request:
+        Planning Group: arm
+        # The orange goal robot sits on top of the real arm and looks like a duplicate.
+        # Enable "Query Goal State" in the panel when you want to drag a goal marker.
+        Query Start State: false
+        Query Goal State: false
+        Interactive Marker Size: 0.15
+      Value: true
+    # Persistent green ghost of the last "Preview (plan only)" target from the lab UI.
+    - Class: moveit_rviz_plugin/RobotState
+      Name: Preview (pending target)
+      Enabled: true
+      Robot Description: robot_description
+      Robot State Topic: /arm_lab_ui/preview_state
+      Robot Alpha: 0.5
+      Show All Links: true
+      Show Highlights: true
+      Value: true
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+      Marker Scale: 0.2
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: world
+    Frame Rate: 30
+  Tools:
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.2
+      Focal Point:
+        X: 0.0
+        Y: 0.1
+        Z: 0.35
+      Pitch: 0.45
+      Yaw: 0.8
+Window Geometry:
+  Height: 900
+  Width: 1400

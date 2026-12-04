@@ -1,0 +1,15 @@
+# Development override: edit code on the host, no image rebuild needed.
+#
+#   docker compose -f compose.yaml -f compose.dev.yaml up
+#
+# The whole src/ folder is mounted over the image's copy. Python, launch, config and web
+# files take effect after restarting (`docker compose restart lab`, or Stop/Start of the
+# launch in the System tab). NEW files or C++ changes need a rebuild inside the container:
+#   docker compose exec lab bash -lc "cd /ws && colcon build --symlink-install --packages-skip arm_vision"
+services:
+  lab:
+    volumes:
+      - ./src:/ws/src
+      - ./src/arm_lab_ui/experiments:/experiments
+      - ./lab_runs:/runs
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
