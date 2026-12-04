@@ -126,6 +126,8 @@ class LauncherModule(Module):
             cur = self._procs.get(pid)
             if cur and cur.running:
                 raise ModuleError(f"'{pid}' is already running (pid {cur.popen.pid})")
+            if self.profiles[pid].get("needs_display") and not display_available():
+                raise ModuleError(f"'{pid}' needs a display (DISPLAY / X11 socket), none found")
             supports_rviz = "rviz_args" in self.profiles[pid]
             rviz = bool(supports_rviz and (self._rviz_default() if rviz is None else rviz))
             cmd = self._command(pid, rviz)
@@ -146,6 +148,8 @@ class LauncherModule(Module):
         proc.ended = time.time()
         if proc.stopping:
             self.log(f"'{pid}' stopped (exit code {proc.exit_code})")
+        elif proc.exit_code == 0:   # e.g. the RViz window was closed
+            self.log(f"'{pid}' exited (exit code 0)")
         else:
             self.log(f"'{pid}' exited on its own (exit code {proc.exit_code}); see its log", "error")
 
@@ -182,6 +186,7 @@ class LauncherModule(Module):
                 "description": p.get("description", ""),
                 "module": p.get("module"),
                 "rviz_supported": "rviz_args" in p,
+                "needs_display": bool(p.get("needs_display")),
                 "command": p.get("command", ""),
             } for pid, p in self.profiles.items()],
         }

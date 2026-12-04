@@ -11,6 +11,8 @@ A **lab UI** for running and recording experiments on the arm, in simulation. It
 - **System tab**: starts / stops the arm team's own launch file
   (`arm_moveit_config/launch/moveit.launch.py use_fake_hardware:=true`), optionally with RViz,
   and shows its live log. Nothing runs until you press **Start** (or set `LAB_UI_AUTOSTART`).
+  A separate **RViz** entry opens RViz on its own (e.g. after closing its window), with the same
+  robot model parameters `moveit.launch.py` gives RViz (`launch/rviz.launch.py`).
 - **Arm tab**: one slider per joint (absolute target, degrees or radians), Plan & Execute or
   Preview (plan only: a green ghost in RViz and a dashed outline in the 2-D arm view), named poses
   from the SRDF, the gripper (percent open, mm once calibrated, head selection), live joint charts.

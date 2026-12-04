@@ -47,6 +47,13 @@ modules:
           # RViz with the lab UI's config (adds the green preview ghost of a planned target).
           rviz_args: use_rviz:=true rviz_config:={share:arm_lab_ui}/config/arm.rviz
           no_rviz_args: use_rviz:=false
+        rviz:
+          title: RViz
+          description: >-
+            RViz on its own, e.g. to reopen it after closing its window. Needs a display and
+            the arm simulation running.
+          command: ros2 launch arm_lab_ui rviz.launch.py
+          needs_display: true
 
   # The drill module talks to the drill team's ROS bridge (/drill_arm/*, drill repository).
   # Off here: the drill is not part of this repository. Enable it when that bridge runs.

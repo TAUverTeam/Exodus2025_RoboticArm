@@ -122,5 +122,6 @@ Packages → arm-lab → Package settings) so `docker compose pull` works withou
 | `$'\r': command not found` in a script | The file was checked out with Windows line endings. `.gitattributes` prevents this for new clones; for an existing clone run `git rm --cached -r . && git reset --hard`. |
 | Port 5871 already in use | `LAB_UI_PORT=5872 docker compose up -d` |
 | RViz does not open on Linux | `xhost +local:root`, check `echo $DISPLAY`, then Restart in the System tab |
+| Closed the RViz window | System tab → RViz → Start (opens RViz on its own; the arm keeps running) |
 | Arm stays "unavailable" | System tab → arm_sim log. The first start takes ~15 s. |
 | Another ROS machine's topics show up | Use a different `ROS_DOMAIN_ID` |

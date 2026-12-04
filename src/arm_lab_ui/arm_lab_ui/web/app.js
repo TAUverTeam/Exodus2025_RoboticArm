@@ -291,14 +291,18 @@ function renderLauncher(view, name) {
   updateLauncher(name);
 }
 function updateLauncher(name) {
-  for (const p of S.system.modules[name].describe.profiles) {
+  const d = S.system.modules[name].describe;
+  for (const p of d.profiles) {
     const el = document.getElementById(`proc-${p.id}`); if (!el) continue;
     const i = procInfo(name, p.id);
     el.textContent = i.running ? `running · pid ${i.pid} · ${Math.round(i.uptime_s)} s${i.rviz ? " · RViz" : ""}`
       : i.exit_code !== null && i.exit_code !== undefined
         ? (i.stopped_by_user ? `stopped · exit code ${i.exit_code}` : `exited on its own · exit code ${i.exit_code}`)
         : "not started";
-    $(`#start-${p.id}`).disabled = !!i.running;
+    const noDisplay = p.needs_display && !d.display_available;
+    const start = $(`#start-${p.id}`);
+    start.disabled = !!i.running || noDisplay;
+    start.title = noDisplay ? "No display found (DISPLAY / X11 socket): RViz cannot open" : "";
     $(`#stop-${p.id}`).disabled = $(`#restart-${p.id}`).disabled = !i.running;
   }
 }
