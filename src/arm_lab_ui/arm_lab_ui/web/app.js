@@ -374,10 +374,6 @@ function gripPct(d, q) {
   const g = d.gripper;
   return typeof q === "number" ? Math.max(0, Math.min(100, (q - g.closed) / (g.open - g.closed) * 100)) : NaN;
 }
-// mm needs a measured calibration (arm_description/config/gripper_heads.yaml); NaN otherwise
-const pctToMm = (d, p) => (d.gripper.calibrated ? d.gripper.closed_mm + (d.gripper.open_mm - d.gripper.closed_mm) * p / 100 : NaN);
-const mmToPct = (d, mm) => (mm - d.gripper.closed_mm) / (d.gripper.open_mm - d.gripper.closed_mm) * 100;
-const mmTxt = (d, p) => (d.gripper.calibrated ? ` · ${fix(pctToMm(d, p), 1)} mm` : "");
 
 // Red tick at the actual value + band to the pending target; hidden when nothing is pending.
 function placeDelta(id, cur, pending, lo, hi) {
@@ -485,22 +481,16 @@ function renderArm(view, name) {
   };
   const gripSlider = h("input", { type: "range", min: 0, max: 100, step: 1, id: "grip-sl",
     oninput: e => setGrip(Number(e.target.value)) });
-  const cal = d.gripper.calibrated;
-  const mmBox = h("input", { type: "number", id: "grip-mm", step: 0.5, disabled: !cal,
-    title: cal ? "Target finger gap" : "Not calibrated: measure the finger gap and add it to arm_description/config/gripper_heads.yaml",
-    min: cal ? Math.min(d.gripper.closed_mm, d.gripper.open_mm) : undefined,
-    max: cal ? Math.max(d.gripper.closed_mm, d.gripper.open_mm) : undefined,
-    onchange: e => setGrip(Math.max(0, Math.min(100, mmToPct(d, Number(e.target.value))))) });
+  const pctBox = h("input", { type: "number", id: "grip-pct", step: 1, min: 0, max: 100,
+    title: "Target opening (0 = closed, 100 = open)",
+    onchange: e => setGrip(Math.max(0, Math.min(100, Number(e.target.value)))) });
   const gripCmd = (args) => { S.gripDirty = null; act(name, "gripper", args); };
-  // gripper head (hot-swappable; list comes from arm_description/config/gripper_heads.yaml)
+  // Gripper head: infrastructure for hot-swappable end effectors. They will come from the URDF
+  // (one xacro per head, chosen by a launch argument); today it describes a single gripper.
   const heads = d.gripper.heads || [];
-  const headSel = h("select", { disabled: !heads.length, title: heads.length ? "Mounted gripper head" : "No gripper heads configured yet (arm_description/config/gripper_heads.yaml)",
-      onchange: async e => {
-        try { await act(name, "set_gripper_head", { name: e.target.value }, true); S.gripDirty = null;
-          S.system = await api("GET", "/api/system"); showTab(S.tab); toast(`gripper head: ${e.target.value || "default"}`, "ok"); }
-        catch (err) { e.target.value = d.gripper.head || ""; } } },
-    heads.length ? [h("option", { value: "" }, "— default —"), ...heads.map(n => h("option", { value: n, selected: n === d.gripper.head }, n))]
-                 : [h("option", { value: "" }, "")]);
+  const headSel = h("select", { disabled: true,
+      title: "Only one end effector in the URDF so far. Heads will be URDF variants; choosing one will relaunch the arm." },
+    heads.length ? heads.map(n => h("option", { value: n }, n)) : [h("option", { value: "" }, "")]);
 
   const armView = h("canvas", { class: "armview", id: "armview" });
   const chartCanvas = h("canvas", { class: "chart" });
@@ -522,16 +512,14 @@ function renderArm(view, name) {
           h("span", { class: "small" }, "speed"), vel, velLbl)),
       h("div", { class: "card", style: "grid-column: 1 / -1" },
         h("h2", {}, "Gripper", h("span", { class: "row", style: "margin:0" },
-          h("span", { class: "small" }, "head"), headSel,
-          h("span", { class: "small mono" }, cal ? `range ${fmt(d.gripper.closed_mm, 1)}–${fmt(d.gripper.open_mm, 1)} mm`
-            : "mm: not calibrated"))),
+          h("span", { class: "small" }, "head"), headSel)),
         h("div", { class: "joint", id: "grip-row" },
           h("div", { class: "jname" }, h("div", { class: "name" }, "Opening (closed ↔ open)"),
             h("div", { class: "cur", id: "cur-grip" }, "—")),
           h("div", { class: "slwrap", "data-lo": 0, "data-hi": 100 },
             h("div", { class: "delta-band", id: "band-grip" }), gripSlider,
             h("div", { class: "actual-mark", id: "mark-grip", title: "actual opening" })),
-          h("label", { class: "small", title: "Target finger gap" }, mmBox, " mm"),
+          h("label", { class: "small", title: "Target opening" }, pctBox, " %"),
           h("div", { class: "jog" },
             h("button", { class: "undo", id: "grip-undo", disabled: true, title: "Reset to the actual opening",
               onclick: () => { S.gripDirty = null; updateArm(name); } }, "↺"))),
@@ -563,17 +551,16 @@ function updateArm(name) {
   for (const j of d.joints) {
     const cur = t[`${j.name}.pos`];
     if (j.gripper) {
-      const el = $("#cur-grip"), sl = $("#grip-sl"), mm = $("#grip-mm");
+      const el = $("#cur-grip"), sl = $("#grip-sl"), box = $("#grip-pct");
       if (!el) continue;
       const pct = gripPct(d, cur), pend = S.gripDirty;
       el.textContent = isFinite(pct)
-        ? `actual ${fix(pct, 0)} %${mmTxt(d, pct)}` +
-          (pend !== null ? `  →  target ${fix(pend, 0)} %${mmTxt(d, pend)}` : "")
+        ? `actual ${fix(pct, 0)} %` + (pend !== null ? `  →  target ${fix(pend, 0)} %` : "")
         : "—";
       const shown = pend !== null ? pend : pct;
       if (isFinite(shown)) {
         if (document.activeElement !== sl) sl.value = shown;
-        if (document.activeElement !== mm && d.gripper.calibrated) mm.value = fix(pctToMm(d, shown), 1);
+        if (document.activeElement !== box) box.value = fix(shown, 0);
       }
       $("#grip-row").classList.toggle("dirty", pend !== null);
       $("#grip-undo").disabled = $("#grip-set").disabled = pend === null;

@@ -15,7 +15,7 @@ A **lab UI** for running and recording experiments on the arm, in simulation. It
   robot model parameters `moveit.launch.py` gives RViz (`launch/rviz.launch.py`).
 - **Arm tab**: one slider per joint (absolute target, degrees or radians), Plan & Execute or
   Preview (plan only: a green ghost in RViz and a dashed outline in the 2-D arm view), named poses
-  from the SRDF, the gripper (percent open, mm once calibrated, head selection), live joint charts.
+  from the SRDF, the gripper (percent open), live joint charts.
   Every motion goes through MoveIt (`/move_action`), so collisions and limits are checked.
 - **Experiments tab**: YAML experiments (sequences of actions, repeats, waits, marks) that are
   validated before they start and recorded to disk (`telemetry.csv`, `events.jsonl`, `meta.json`).
@@ -48,7 +48,6 @@ The lab UI does not keep its own copy of the robot. It reads the arm team's file
 | Arm joints, gripper joint, controller action names | `arm_moveit_config/config/moveit_controllers.yaml` |
 | Named poses (`home`) and gripper open / close | SRDF `group_state`s in `arm_moveit_config/config/Arm_MoveIt_Assembly.SLDASM.srdf` |
 | Joint limits, kinematic chain (2-D arm view) | `/robot_description` (the URDF, published by `robot_state_publisher`) |
-| Gripper heads and finger gap in mm | `arm_description/config/gripper_heads.yaml` (new; mm values are `null` until measured) |
 | How to start the arm | `config/lab_ui.yaml` → launcher profile `arm_sim` (runs `moveit.launch.py`) |
 
 `config/lab_ui.yaml` only holds UI settings: port, joint display names, default speed, the launch
@@ -76,10 +75,18 @@ profiles, and which modules are enabled.
   (0.0 shows a ~93 mm gap and the fingers overlap past ~0.047), while the SRDF and the Dynamixel
   mapping in `arm.ros2_control.xacro` treat 0.0 as closed. So in RViz, "open" currently looks
   closed and vice versa. The lab UI follows the SRDF; the model needs a decision by the arm team.
-- **mm**: no finger-gap measurement exists yet, so the UI shows "mm: not calibrated" and only
-  offers percent. Measure the gap with a caliper at the `open` and `close` states and fill in
-  `arm_description/config/gripper_heads.yaml`. Hot-swappable heads can be added there too; they
-  appear in the **head** dropdown.
+- **Finger gap in mm and gripper heads** are not shown yet, because the URDF can't provide them
+  today. The **head** dropdown is there but disabled. The mechanical team designed two end
+  effectors (science gripper, maintenance/probe), swapped with screws. The natural place for them
+  is the URDF, proposed as:
+  - one xacro per end effector in `arm_description/urdf/`, selected by an `end_effector` xacro /
+    launch argument. The finger joints, limits, direction, collision geometry and the Dynamixel
+    mapping then all belong to the head;
+  - fixed fingertip frames on each finger. The finger gap is then computed from the model (forward
+    kinematics), with no separate calibration file.
+
+  Swapping a head then means relaunching the arm with another argument (the dropdown will do
+  that), the same as unscrewing it on the real arm.
 
 ## Known limitations
 

@@ -17,7 +17,9 @@ Robot data comes from the arm team's files, not from this package:
 * arm joints, gripper joint and controller actions: ``arm_moveit_config/config/moveit_controllers.yaml``
 * named poses and gripper open / close: the SRDF ``group_state`` entries (``home``, ``open``, ``close``)
 * joint limits and the kinematic chain: ``/robot_description`` (the URDF)
-* gripper heads and their finger gap in mm: ``arm_description/config/gripper_heads.yaml``
+
+The URDF has one gripper and no fingertip frames, so there is no gripper-head selection and no
+finger gap in mm yet (see README.md, "Gripper").
 
 Design choices (see ENGINEERING_DECISIONS.md):
 * Every arm motion goes through MoveIt (collision + joint-limit checked) - no raw joint
@@ -79,8 +81,6 @@ DEFAULTS = {
     "gripper_group": "gripper",
     "gripper_open_state": "open",      # SRDF group_state names
     "gripper_close_state": "close",
-    "gripper_heads_package": "arm_description",
-    "gripper_heads_file": "config/gripper_heads.yaml",
     # Optional explicit overrides (normally derived from the files above):
     # arm_joints, gripper_joint, gripper_action, gripper_open, gripper_closed
     "gripper_duration_s": 1.0,
@@ -110,7 +110,7 @@ def read_team_config(cfg: dict) -> dict:
     """Derive joints, controller actions, named poses and gripper states from the team's files.
 
     Values already present in ``cfg`` (explicit overrides) win. Returns the completed cfg plus
-    ``named_poses`` ({group: {name: {joint: value}}}) and ``gripper_default`` (mm calibration).
+    ``named_poses`` ({group: {name: {joint: value}}}).
     """
     out = dict(cfg)
     pkg = cfg["moveit_config_package"]
@@ -143,13 +143,6 @@ def read_team_config(cfg: dict) -> dict:
                 raise ModuleError(f"SRDF has no group_state '{state}' for {out['gripper_joint']}")
             out[key] = states[state][out["gripper_joint"]]
     out["named_poses"] = named
-
-    heads_path = _share_file(cfg["gripper_heads_package"], cfg["gripper_heads_file"])
-    with open(heads_path, "r", encoding="utf-8") as f:
-        heads_cfg = yaml.safe_load(f) or {}
-    default = heads_cfg.get("default") or {}
-    out["gripper_default"] = {"open_mm": default.get("open_mm"), "closed_mm": default.get("closed_mm")}
-    out.setdefault("gripper_heads", list(heads_cfg.get("heads") or []))
     return out
 
 
@@ -170,7 +163,6 @@ class ArmModule(Module):
         self._joint_stamp = 0.0
         self._limits: Dict[str, Dict[str, float]] = {}
         self._chain: List[dict] = []
-        self._head: Optional[dict] = None   # active gripper head (None = defaults)
         self._named_poses: Dict[str, Dict[str, Dict[str, float]]] = self.cfg["named_poses"]
         self._controllers: Dict[str, str] = {}
         self._controllers_stamp = 0.0
@@ -289,37 +281,23 @@ class ArmModule(Module):
             "joints": joints,
             "named_poses": {g: sorted(p) for g, p in self._named_poses.items()},
             "gripper": {"joint": self.cfg["gripper_joint"], **self._grip(),
-                        "heads": [h.get("name") for h in self.cfg["gripper_heads"]]},
+                        # End effectors (heads) will come from the URDF (one xacro per head,
+                        # chosen by a launch argument); it has only one gripper today.
+                        "heads": []},
             "kinematics": self._chain,   # URDF joints, for the UI's 2-D arm view
         }
 
     def _grip(self) -> dict:
-        """Active gripper-head profile: joint values + finger gap (mm) when open / closed.
-
-        Joint values default to the SRDF open/close states. The mm values come from
-        arm_description/config/gripper_heads.yaml and are None until measured ("not calibrated").
-        Heads are hot-swappable on the rover, each with its own travel; fields a head does not
-        define fall back to the defaults.
-        """
-        d = self.cfg["gripper_default"]
-        base = {"head": None, "open": self.cfg["gripper_open"], "closed": self.cfg["gripper_closed"],
-                "open_mm": d.get("open_mm"), "closed_mm": d.get("closed_mm")}
-        if self._head:
-            base.update({k: self._head[k] for k in ("open", "closed", "open_mm", "closed_mm")
-                         if self._head.get(k) is not None})
-            base["head"] = self._head.get("name")
-        base["calibrated"] = base["open_mm"] is not None and base["closed_mm"] is not None
-        return base
+        """Gripper joint values when fully open / closed (SRDF group_states)."""
+        return {"open": self.cfg["gripper_open"], "closed": self.cfg["gripper_closed"]}
 
     def _gripper_range(self):
         g = self._grip()
         return min(g["open"], g["closed"]), max(g["open"], g["closed"])
 
-    def _gripper_opening(self, q: float) -> Dict[str, Optional[float]]:
+    def _gripper_opening_pct(self, q: float) -> float:
         g = self._grip()
-        frac = (q - g["closed"]) / (g["open"] - g["closed"]) if g["open"] != g["closed"] else 0.0
-        mm = g["closed_mm"] + (g["open_mm"] - g["closed_mm"]) * frac if g["calibrated"] else None
-        return {"pct": frac * 100.0, "mm": mm}
+        return (q - g["closed"]) / (g["open"] - g["closed"]) * 100.0 if g["open"] != g["closed"] else 0.0
 
     def actions(self) -> List[ActionSpec]:
         vel = Param("number", "Velocity scaling (0-1] of the joint velocity limits",
@@ -344,20 +322,13 @@ class ArmModule(Module):
                                minimum=-math.pi, maximum=math.pi, unit="rad"),
                 "velocity_scaling": vel, "acceleration_scaling": acc}),
             ActionSpec("gripper", "Open / close the gripper, or set its opening", {
-                "command": Param("enum", "open | close | percent | width_mm | position", "open",
-                                 required=True,
-                                 choices=["open", "close", "percent", "width_mm", "position"]),
+                "command": Param("enum", "open | close | percent | position", "open",
+                                 required=True, choices=["open", "close", "percent", "position"]),
                 "percent": Param("number", "Opening for command=percent (0 = closed, 100 = open)",
                                  None, minimum=0, maximum=100, unit="%"),
-                "width_mm": Param("number", "Finger gap for command=width_mm (active head's range)",
-                                  None, minimum=0, unit="mm"),
                 "position": Param("number", "Raw finger joint value for command=position",
                                   None, minimum=self._gripper_range()[0],
                                   maximum=self._gripper_range()[1], unit="m")}),
-            ActionSpec("set_gripper_head", "Select the mounted gripper head (changes the gripper limits)", {
-                "name": Param("enum", "Head name from config gripper_heads ('' = default)", "",
-                              choices=[""] + [h.get("name") for h in self.cfg["gripper_heads"]])},
-                       moves_hardware=False),
             ActionSpec("clear_preview", "Hide the RViz ghost left by a plan-only preview", {},
                        moves_hardware=False),
             ActionSpec("stop", "Stop the current motion", {}, moves_hardware=False),
@@ -392,10 +363,7 @@ class ArmModule(Module):
         t["moving"] = 1.0 if self._busy else 0.0
         q = self._joint_pos.get(self.cfg["gripper_joint"])
         if q is not None:
-            op = self._gripper_opening(q)
-            t["gripper.opening_pct"] = op["pct"]
-            if op["mm"] is not None:
-                t["gripper.opening_mm"] = op["mm"]
+            t["gripper.opening_pct"] = self._gripper_opening_pct(q)
         return t
 
     async def execute(self, action: str, args: Dict[str, Any]) -> dict:
@@ -406,18 +374,6 @@ class ArmModule(Module):
         if action == "clear_preview":
             self._show_preview(None)
             return {"ok": True}
-        if action == "set_gripper_head":
-            if self._busy:
-                raise ModuleError("cannot change gripper head while the arm is moving")
-            if not a["name"]:
-                self._head = None
-            else:
-                head = next((h for h in self.cfg["gripper_heads"] if h.get("name") == a["name"]), None)
-                if head is None:
-                    raise ModuleError(f"unknown gripper head '{a['name']}'")
-                self._head = head
-            self.log(f"gripper head: {a['name'] or 'default'} -> limits {self._grip()}")
-            return {"ok": True, "gripper": self._grip()}
         if self._busy:
             raise ModuleError(f"arm is busy ({self._busy}); stop it first")
         if not self.status()["ready"]:
@@ -656,24 +612,13 @@ class ArmModule(Module):
             if a.get("percent") is None:
                 raise ModuleError("gripper command=percent needs 'percent'")
             pos = c + (o - c) * float(a["percent"]) / 100.0
-        elif a["command"] == "width_mm":
-            if a.get("width_mm") is None:
-                raise ModuleError("gripper command=width_mm needs 'width_mm'")
-            if not gp["calibrated"]:
-                raise ModuleError("this gripper head has no mm calibration yet "
-                                  "(arm_description/config/gripper_heads.yaml); use percent")
-            lo_mm, hi_mm = sorted((gp["closed_mm"], gp["open_mm"]))
-            if not lo_mm <= float(a["width_mm"]) <= hi_mm:
-                raise ModuleError(f"width {a['width_mm']} mm outside this head's range [{lo_mm}, {hi_mm}] mm")
-            frac = (float(a["width_mm"]) - gp["closed_mm"]) / (gp["open_mm"] - gp["closed_mm"])
-            pos = c + (o - c) * frac
         else:
             if a.get("position") is None:
                 raise ModuleError("gripper command=position needs 'position'")
             pos = float(a["position"])
             lo, hi = sorted((o, c))
             if not lo <= pos <= hi:
-                raise ModuleError(f"position {pos} outside this head's range [{lo}, {hi}]")
+                raise ModuleError(f"position {pos} outside the gripper range [{lo}, {hi}]")
         if not self._gripper_client.wait_for_server(timeout_sec=2.0):
             raise ModuleError("gripper controller action server not available")
         goal = FollowJointTrajectory.Goal()

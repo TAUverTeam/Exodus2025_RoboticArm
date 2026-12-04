@@ -15,7 +15,6 @@ A ROS2 control system for a 5-DOF robotic arm using CubeMars AK series motors.
 | Single-motor test files (see its README) | `src/arm_motor_test` |
 | Lab UI for running and recording experiments (simulation) | `src/arm_lab_ui` |
 | Docker image, simulation in one command, CI | `docker/`, `compose.yaml`, `.github/workflows` |
-| Gripper heads and their finger gap in mm | `src/arm_description/config/gripper_heads.yaml` |
 
 Start every task on a new branch from `main` and merge back through a Pull Request.
 The last known working state before the 2026 cleanup is tagged `arm-working-2026-05-26`.
