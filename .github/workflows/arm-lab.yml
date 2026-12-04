@@ -1,0 +1,81 @@
+# Arm lab CI: build the simulation image, run the lab UI unit tests and a headless
+# end-to-end smoke test (team's moveit.launch.py with fake hardware + lab UI).
+# On main, the tested image is also published to GHCR so teammates can
+# `docker compose pull` instead of building it themselves.
+name: Arm lab (Docker simulation)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write   # only used on main, to push the image
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      # The tag compose.yaml uses, so `docker compose` runs the image built here.
+      COMPOSE_IMAGE: ghcr.io/tauverteam/exodus2025_roboticarm/arm-lab:latest
+      LAB_UI_RVIZ: "0"          # headless: no RViz
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name (GHCR needs lower case)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/arm-lab" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: |
+            ${{ env.COMPOSE_IMAGE }}
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            IMAGE_NAME=${{ env.IMAGE }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Unit tests
+        run: bash docker/unit_tests.sh
+
+      - name: Start the stack (lab UI + arm simulation, headless)
+        run: LAB_UI_AUTOSTART=arm_sim docker compose up -d --no-build
+
+      - name: Smoke test
+        run: bash docker/smoke_test.sh
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose logs --tail=300
+          curl -sf -X POST http://127.0.0.1:5871/api/modules/system/actions/logs \
+            -H 'content-type: application/json' -d '{"profile":"arm_sim","lines":300}' || true
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down
+
+      - name: Publish image (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:sha-${{ github.sha }}"

@@ -60,3 +60,7 @@ Makefile
 # Generated files
 compile_commands.json
 
+
+# Arm lab UI
+lab_runs/
+!src/arm_lab_ui/arm_lab_ui/web/*.html

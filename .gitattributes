@@ -1,0 +1,4 @@
+# Shell scripts and the Dockerfile run inside Linux containers: always check them out with LF,
+# also on Windows (CRLF breaks bash with "$'\r': command not found").
+*.sh text eol=lf
+docker/Dockerfile text eol=lf

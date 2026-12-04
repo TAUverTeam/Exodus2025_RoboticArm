@@ -1,0 +1,9 @@
+# Keep the Docker build context small: the image is built from src/ and docker/ only.
+.git
+build/
+install/
+log/
+lab_runs/
+**/__pycache__
+**/*.pyc
+src/AssemURDF_20-05-26.zip

@@ -1,0 +1,64 @@
+# Arm lab UI configuration. Only UI-specific settings live here: everything about the robot
+# (joints, limits, named poses, gripper open/close, controllers) is read from the arm team's
+# own packages (arm_moveit_config, arm_description). See README.md.
+#
+# Environment variables override these values: LAB_UI_PORT, LAB_UI_EXPERIMENTS_DIR,
+# LAB_UI_RUNS_DIR, LAB_UI_AUTOSTART (comma-separated profiles), LAB_UI_RVIZ (1/0/auto).
+host: 0.0.0.0
+port: 5871
+# experiments_dir: default = this package's share/experiments (Docker mounts the repo folder)
+# runs_dir:        default = ~/arm_lab_runs (Docker mounts ./lab_runs)
+
+# Each entry = one module (one tab in the UI). `type` selects the Python class
+# (see arm_lab_ui/modules/__init__.py); `params` are passed to it. Tabs follow this order.
+modules:
+  arm:
+    type: arm
+    enabled: true
+    params:
+      planning_group: arm
+      # Human-readable names for the UI. They follow the URDF joint axes (the repo README
+      # calls J4/J5 the other way round).
+      joint_labels:
+        Joint_1: Base rotation
+        Joint_2: Shoulder
+        Joint_3: Elbow
+        Joint_4: Wrist pitch
+        Joint_5: Wrist roll
+      default_velocity_scaling: 0.3
+      default_acceleration_scaling: 0.3
+
+  system:
+    type: launcher
+    enabled: true
+    params:
+      autostart: []          # e.g. [arm_sim]; LAB_UI_AUTOSTART overrides
+      profiles:
+        arm_sim:
+          title: Arm simulation
+          description: >-
+            The team's MoveIt launch with fake hardware (fake CubeMars motors + mock gripper):
+            ros2_control, controllers, move_group, robot_state_publisher.
+          module: arm
+          command: >-
+            ros2 launch arm_moveit_config moveit.launch.py use_fake_hardware:=true
+            launch_internal_robot_state_publisher:=true
+            launch_internal_joint_state_publisher:=false
+          # RViz with the lab UI's config (adds the green preview ghost of a planned target).
+          rviz_args: use_rviz:=true rviz_config:={share:arm_lab_ui}/config/arm.rviz
+          no_rviz_args: use_rviz:=false
+        rviz:
+          title: RViz
+          description: >-
+            RViz on its own, e.g. to reopen it after closing its window. Needs a display and
+            the arm simulation running.
+          command: ros2 launch arm_lab_ui rviz.launch.py
+          needs_display: true
+
+  # The drill module talks to the drill team's ROS bridge (/drill_arm/*, drill repository).
+  # Off here: the drill is not part of this repository. Enable it when that bridge runs.
+  drill:
+    type: drill
+    enabled: false
+    params:
+      namespace: /drill_arm

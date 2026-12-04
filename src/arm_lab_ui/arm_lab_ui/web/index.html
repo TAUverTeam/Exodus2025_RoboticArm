@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arm Lab UI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="logo">◭</span>
+      <div>
+        <div class="title">Arm Lab UI</div>
+        <div class="subtitle">Exodus rover · experiment runner</div>
+      </div>
+      <span id="simBadge" class="badge sim">SIMULATION</span>
+    </div>
+    <div id="modulePills" class="pills"></div>
+    <div class="right">
+      <span id="conn" class="conn off" title="WebSocket connection">● offline</span>
+      <button id="stopAll" class="stop" title="Stop every module and abort the running experiment (Esc)">STOP</button>
+    </div>
+  </header>
+
+  <nav id="tabs"></nav>
+
+  <main>
+    <section id="view"></section>
+    <aside id="eventsPane">
+      <div class="pane-head">
+        <h3>Events</h3>
+        <label class="small"><input type="checkbox" id="evAuto" checked> autoscroll</label>
+      </div>
+      <div id="events"></div>
+    </aside>
+  </main>
+
+  <div id="toast"></div>
+  <script src="chart.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
