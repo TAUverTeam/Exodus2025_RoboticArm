@@ -34,8 +34,8 @@ def generate_launch_description():
     declared_arguments.append(
         DeclareLaunchArgument(
             "launch_internal_joint_state_publisher",
-            default_value="false",
-            description="Launch the internal joint_state_publisher (set false if an external one already runs)",
+            default_value="true",
+            description="With fake hardware, also launch joint_state_publisher. Set false if another /joint_states source already runs (e.g. when launch_internal_robot_state_publisher:=true; joint_state_broadcaster already publishes /joint_states).",
         )
     )
     declared_arguments.append(
@@ -66,6 +66,22 @@ def generate_launch_description():
             description="Include and start the Dynamixel gripper hardware/controller.",
         )
     )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "use_rviz",
+            default_value="true",
+            description="Start RViz (set false when running headless).",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "rviz_config",
+            default_value=PathJoinSubstitution(
+                [FindPackageShare("arm_moveit_config"), "config", "moveit.rviz"]
+            ),
+            description="RViz config file.",
+        )
+    )
 
     # Initialize arguments
     use_fake_hardware = LaunchConfiguration("use_fake_hardware")
@@ -74,6 +90,8 @@ def generate_launch_description():
     launch_ros2_control = LaunchConfiguration("launch_ros2_control")
     can_interface = LaunchConfiguration("can_interface")
     use_gripper = LaunchConfiguration("use_gripper")
+    use_rviz = LaunchConfiguration("use_rviz")
+    rviz_config_file = LaunchConfiguration("rviz_config")
 
     # Planning context
     robot_description_content = Command(
@@ -225,10 +243,6 @@ def generate_launch_description():
     )
 
     # RViz
-    rviz_config_file = PathJoinSubstitution(
-        [FindPackageShare("arm_moveit_config"), "config", "moveit.rviz"]
-    )
-
     rviz_node = Node(
         package="rviz2",
         executable="rviz2",
@@ -241,6 +255,7 @@ def generate_launch_description():
             ompl_planning_pipeline_config,
             robot_description_kinematics,
         ],
+        condition=IfCondition(use_rviz),
     )
 
     # Joint State Publisher (publishes /joint_states for MoveIt and robot_state_publisher)
@@ -249,7 +264,7 @@ def generate_launch_description():
        executable="joint_state_publisher",
        name="joint_state_publisher",
        output="screen",
-       condition=IfCondition(use_fake_hardware),
+       condition=IfCondition(PythonExpression(["'", use_fake_hardware, "' == 'true' and '", launch_internal_joint_state_publisher, "' == 'true'"])),
     )
 
     # Robot State Publisher
