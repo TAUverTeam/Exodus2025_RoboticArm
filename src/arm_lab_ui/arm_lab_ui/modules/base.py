@@ -11,7 +11,7 @@ the API, the web UI and the experiment runner never need subsystem-specific code
 * ``stop()``      - stop all motion as fast as possible (the global STOP button)
 
 To add a subsystem: subclass :class:`Module`, register it in ``modules/__init__.py`` and
-enable it in ``config/lab_ui.yaml``. See docs/modules.md.
+enable it in ``config/lab_ui.yaml``. See README.md, "Code layout and adding a module".
 """
 
 from __future__ import annotations

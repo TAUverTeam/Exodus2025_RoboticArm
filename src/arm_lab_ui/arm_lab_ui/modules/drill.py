@@ -13,7 +13,7 @@ Why not the bridge's actions (/drill_arm/move_y, ...)? The upstream bridge spins
 single-threaded executor and its action callbacks block (busy-wait on serial status), so
 while an action runs the bridge cannot process STOP/ESTOP services, cancel requests or
 the command topic. Driving moves through the command topic keeps the bridge responsive,
-so the STOP button always works (see ENGINEERING_DECISIONS.md, knowledge/drill/known-issues.md).
+so the STOP button always works (a known issue of the drill bridge).
 """
 
 from __future__ import annotations

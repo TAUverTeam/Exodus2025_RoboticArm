@@ -21,7 +21,7 @@ Robot data comes from the arm team's files, not from this package:
 The URDF has one gripper and no fingertip frames, so there is no gripper-head selection and no
 finger gap in mm yet (see README.md, "Gripper").
 
-Design choices (see ENGINEERING_DECISIONS.md):
+Design choices:
 * Every arm motion goes through MoveIt (collision + joint-limit checked) - no raw joint
   streaming from the UI for now.
 * Goals are joint-space only: the arm has 5 DOF, so arbitrary 6-DOF pose goals are

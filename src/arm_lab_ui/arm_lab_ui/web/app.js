@@ -809,7 +809,7 @@ async function renderExperiments(view) {
   };
   view.append(h("div", { class: "help" },
     "An experiment is a YAML list of steps (module actions, wait, mark, repeat). Each run is recorded to runs/<id>/ ",
-    "(telemetry.csv, events.jsonl, meta.json). See docs/experiments.md for the format."),
+    "(telemetry.csv, events.jsonl, meta.json). Format: src/arm_lab_ui/README.md, section Experiments."),
     h("div", { class: "grid" },
       h("div", { class: "card" }, h("h2", {}, "Experiments", h("button", { onclick: refresh }, "↻")),
         h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Steps"), h("th", {}, ""))), list),

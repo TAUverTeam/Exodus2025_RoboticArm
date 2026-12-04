@@ -115,3 +115,7 @@ details summary { cursor: pointer; color: var(--muted); margin: 6px 0; }
 pre.log { background: #0b0f14; color: #c9d4df; font-size: 11px; line-height: 1.35; height: 320px;
   overflow: auto; padding: 8px; border-radius: 4px; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; }
 .cmd { opacity: 0.7; margin-top: 6px; word-break: break-all; }
+
+/* links readable on the dark theme */
+a { color: #8ab4f8; }
+a:visited { color: #b5a3f5; }
