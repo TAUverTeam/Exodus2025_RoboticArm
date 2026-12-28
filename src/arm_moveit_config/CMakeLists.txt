@@ -35,6 +35,8 @@ install(
   PROGRAMS
     scripts/joy_to_servo.py
     scripts/xbox_joint_servo.py
+    scripts/xbox_tip_servo.py
+    scripts/arm_ik.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

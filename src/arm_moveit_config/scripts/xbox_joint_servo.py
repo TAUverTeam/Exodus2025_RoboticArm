@@ -26,8 +26,8 @@ def _clamp(value: float, lo: float, hi: float) -> float:
 
 
 class XboxJointServo(Node):
-    def __init__(self) -> None:
-        super().__init__("xbox_joint_servo")
+    def __init__(self, node_name: str = "xbox_joint_servo") -> None:
+        super().__init__(node_name)
 
         self.declare_parameter("joint_names", [
             "Joint_1", "Joint_2", "Joint_3", "Joint_4", "Joint_5",
@@ -60,6 +60,7 @@ class XboxJointServo(Node):
         self.declare_parameter("deadband", 0.12)
         self.declare_parameter("publish_rate", 30.0)
         self.declare_parameter("command_duration", 0.12)  # seconds for each traj point
+        self.declare_parameter("joy_timeout", 0.3)  # seconds without /joy before stopping
 
         # Gripper
         self.declare_parameter("gripper_topic", "/gripper_controller/joint_trajectory")
@@ -99,6 +100,7 @@ class XboxJointServo(Node):
         self.publish_rate = float(self.get_parameter("publish_rate").value)
         self.command_duration = float(
             self.get_parameter("command_duration").value)
+        self.joy_timeout = float(self.get_parameter("joy_timeout").value)
 
         self.gripper_topic = self.get_parameter("gripper_topic").value
         self.gripper_joint = self.get_parameter("gripper_joint").value
@@ -122,6 +124,9 @@ class XboxJointServo(Node):
             JointState, joint_state_topic, self._js_cb, 50)
 
         self.latest_joy: Optional[Joy] = None
+        self.last_message_time = None
+        # True from a link loss (or startup) until the deadman is seen released.
+        self.link_lost = True
         self.prev_buttons: List[int] = []
         self.current_positions: Dict[str, float] = {}
         # Commanded positions are integrated server-side so that holding a stick
@@ -134,7 +139,9 @@ class XboxJointServo(Node):
 
         self.timer = self.create_timer(
             1.0 / max(self.publish_rate, 1.0), self._tick)
+        self._log_ready()
 
+    def _log_ready(self) -> None:
         self.get_logger().info(
             f"xbox_joint_servo ready. Deadman=button {self.deadman_button} "
             f"(hold RB to move). Joints: {self.joint_names}")
@@ -147,12 +154,16 @@ class XboxJointServo(Node):
     # ------------------------------------------------------------------
     def _joy_cb(self, msg: Joy) -> None:
         self.latest_joy = msg
+        self.last_message_time = self.get_clock().now()
 
     def _js_cb(self, msg: JointState) -> None:
         for name, pos in zip(msg.name, msg.position):
             self.current_positions[name] = pos
+        # A motor that has not reported yet shows up as NaN, and clamping NaN
+        # would command that joint to its upper limit.
         self.have_state = all(
-            n in self.current_positions for n in self.joint_names)
+            math.isfinite(self.current_positions.get(n, math.nan))
+            for n in self.joint_names)
 
     # ------------------------------------------------------------------
     # Source decoding
@@ -229,6 +240,12 @@ class XboxJointServo(Node):
         if joy is None:
             return
 
+        # /joy autorepeats at 30 Hz, so silence means the controller or link is gone.
+        age = (now - self.last_message_time).nanoseconds * 1e-9
+        if age > self.joy_timeout:
+            self.link_lost = True
+            return
+
         # Sanity warn if axes layout looks wrong (Linux Xbox joy has 8 axes).
         if len(joy.axes) < 6 and not self.warned_axes:
             self.get_logger().warn(
@@ -246,21 +263,34 @@ class XboxJointServo(Node):
             and joy.buttons[self.deadman_button])
 
         if not deadman_pressed:
+            self.link_lost = False
             # Sync command state to measurement so the next press starts fresh.
             if self.have_state:
                 for n in self.joint_names:
                     self.commanded_positions[n] = self.current_positions[n]
+            self._on_deadman_released(joy)
+            return
+
+        if self.link_lost:
             return
 
         if not self.have_state:
-            self.get_logger().warn_once(
-                "Waiting for /joint_states before commanding the arm...")
+            self.get_logger().warn(
+                "Waiting for all joints to report before commanding the arm...",
+                once=True)
             return
 
         turbo = (self.turbo_button < len(joy.buttons)
                  and joy.buttons[self.turbo_button])
         speed_mult = self.turbo_multiplier if turbo else 1.0
+        self._command_motion(joy, now, dt, speed_mult)
 
+    def _on_deadman_released(self, joy: Joy) -> None:
+        """Hook for subclasses; runs every tick while the arm may not move."""
+
+    def _command_motion(self, joy: Joy, now, dt: float,
+                        speed_mult: float) -> None:
+        """Turn the sticks into one joint command. Only runs when safe to move."""
         any_motion = False
         target_positions: List[float] = []
         for name, source, scale, lo, hi in zip(

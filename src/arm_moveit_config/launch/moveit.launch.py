@@ -66,6 +66,14 @@ def generate_launch_description():
             description="Include and start the Dynamixel gripper hardware/controller.",
         )
     )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "connected_joints",
+            default_value="all",
+            description="Bench tests only: joints with a motor connected, e.g. Joint_1,Joint_3. "
+                        "The others are simulated.",
+        )
+    )
 
     # Initialize arguments
     use_fake_hardware = LaunchConfiguration("use_fake_hardware")
@@ -74,6 +82,7 @@ def generate_launch_description():
     launch_ros2_control = LaunchConfiguration("launch_ros2_control")
     can_interface = LaunchConfiguration("can_interface")
     use_gripper = LaunchConfiguration("use_gripper")
+    connected_joints = LaunchConfiguration("connected_joints")
 
     # Planning context
     robot_description_content = Command(
@@ -89,6 +98,8 @@ def generate_launch_description():
             can_interface,
             " use_gripper:=",
             use_gripper,
+            " connected_joints:=",
+            connected_joints,
         ]
     )
     robot_description = {"robot_description": ParameterValue(robot_description_content, value_type=str)}

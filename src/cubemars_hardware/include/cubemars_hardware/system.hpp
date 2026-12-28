@@ -2,6 +2,7 @@
 #ifndef CUBEMARS_HARDWARE__SYSTEM_HPP_
 #define CUBEMARS_HARDWARE__SYSTEM_HPP_
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -87,6 +88,14 @@ private:
   std::vector<int> directions_;
   std::vector<std::pair<std::int16_t, std::int16_t>> limits_;
   std::vector<bool> read_only_;
+
+  // Joints whose motor must report. The others are only simulated (bench tests).
+  std::vector<bool> connected_;
+  std::vector<std::chrono::steady_clock::time_point> last_frame_times_;
+  double feedback_timeout_ = 0.3;  // seconds without a frame before a motor counts as lost
+  bool active_ = false;
+
+  bool parse_connected_joints();
 
   CanSocket can_;
   std::string can_itf_;

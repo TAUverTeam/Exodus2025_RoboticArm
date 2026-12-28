@@ -1,6 +1,10 @@
 #include "cubemars_hardware/system.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
+#include <sstream>
+#include <thread>
 #include <vector>
 
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
@@ -33,6 +37,14 @@ hardware_interface::CallbackReturn CubeMarsSystemHardware::on_init(
     return hardware_interface::CallbackReturn::ERROR;
   }
 
+  if (info_.hardware_parameters.count("feedback_timeout") != 0) {
+    feedback_timeout_ = std::stod(info_.hardware_parameters.at("feedback_timeout"));
+  }
+  if (!parse_connected_joints()) {
+    return hardware_interface::CallbackReturn::ERROR;
+  }
+  last_frame_times_.resize(info_.joints.size());
+
   hw_states_positions_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
   hw_states_velocities_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
   hw_states_efforts_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
@@ -42,6 +54,17 @@ hardware_interface::CallbackReturn CubeMarsSystemHardware::on_init(
   hw_commands_accelerations_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
   hw_commands_efforts_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
   control_mode_.resize(info_.joints.size(), control_mode_t::UNDEFINED);
+
+  for (std::size_t i = 0; i < info_.joints.size(); i++)
+  {
+    if (!connected_[i])
+    {
+      hw_states_positions_[i] = 0.0;
+      hw_states_velocities_[i] = 0.0;
+      hw_states_efforts_[i] = 0.0;
+      hw_states_temperatures_[i] = 0.0;
+    }
+  }
 
   for (const hardware_interface::ComponentInfo & joint : info_.joints)
   {
@@ -144,6 +167,57 @@ hardware_interface::CallbackReturn CubeMarsSystemHardware::on_init(
   }
 
   return hardware_interface::CallbackReturn::SUCCESS;
+}
+
+bool CubeMarsSystemHardware::parse_connected_joints()
+{
+  std::string list = "all";
+  if (info_.hardware_parameters.count("connected_joints") != 0) {
+    list = info_.hardware_parameters.at("connected_joints");
+  }
+  connected_.assign(info_.joints.size(), list == "all");
+  if (list == "all") {
+    return true;
+  }
+
+  std::stringstream stream(list);
+  std::string name;
+  while (std::getline(stream, name, ','))
+  {
+    const auto joint = std::find_if(info_.joints.begin(), info_.joints.end(),
+      [&](const hardware_interface::ComponentInfo & j) { return j.name == name; });
+    if (joint == info_.joints.end())
+    {
+      RCLCPP_FATAL(
+        rclcpp::get_logger("CubeMarsSystemHardware"),
+        "Unknown joint '%s' in connected_joints. Use 'all' or names separated by commas, "
+        "without spaces.", name.c_str());
+      return false;
+    }
+    connected_[std::distance(info_.joints.begin(), joint)] = true;
+  }
+
+  std::string simulated;
+  for (std::size_t i = 0; i < info_.joints.size(); i++)
+  {
+    if (!connected_[i]) {
+      simulated += " " + info_.joints[i].name;
+    }
+  }
+  if (std::find(connected_.begin(), connected_.end(), true) == connected_.end())
+  {
+    RCLCPP_FATAL(
+      rclcpp::get_logger("CubeMarsSystemHardware"), "connected_joints names no joint.");
+    return false;
+  }
+  if (!simulated.empty())
+  {
+    RCLCPP_WARN(
+      rclcpp::get_logger("CubeMarsSystemHardware"),
+      "BENCH TEST MODE, not for the assembled arm. These joints are simulated and their "
+      "positions are not real:%s", simulated.c_str());
+  }
+  return true;
 }
 
 hardware_interface::CallbackReturn CubeMarsSystemHardware::on_configure(
@@ -308,12 +382,51 @@ hardware_interface::return_type CubeMarsSystemHardware::perform_command_mode_swi
 hardware_interface::CallbackReturn CubeMarsSystemHardware::on_activate(
   const rclcpp_lifecycle::State & /*previous_state*/)
 {
-  return hardware_interface::CallbackReturn::SUCCESS;
+  // Forget old commands and positions, then wait until every connected motor reports.
+  for (std::size_t i = 0; i < info_.joints.size(); i++)
+  {
+    hw_commands_efforts_[i] = std::numeric_limits<double>::quiet_NaN();
+    hw_commands_velocities_[i] = std::numeric_limits<double>::quiet_NaN();
+    hw_commands_positions_[i] = std::numeric_limits<double>::quiet_NaN();
+    if (connected_[i]) {
+      hw_states_positions_[i] = std::numeric_limits<double>::quiet_NaN();
+    }
+  }
+
+  std::string missing;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  do
+  {
+    if (read(rclcpp::Time(), rclcpp::Duration(0, 0)) != hardware_interface::return_type::OK) {
+      return hardware_interface::CallbackReturn::ERROR;
+    }
+    missing.clear();
+    for (std::size_t i = 0; i < info_.joints.size(); i++)
+    {
+      if (std::isnan(hw_states_positions_[i])) {
+        missing += " " + info_.joints[i].name;
+      }
+    }
+    if (missing.empty())
+    {
+      active_ = true;
+      return hardware_interface::CallbackReturn::SUCCESS;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  } while (std::chrono::steady_clock::now() < deadline);
+
+  RCLCPP_FATAL(
+    rclcpp::get_logger("CubeMarsSystemHardware"),
+    "Not starting, no data from:%s. Check power and CAN, or set connected_joints for a "
+    "bench test.", missing.c_str());
+  // ERROR and not FAILURE: after FAILURE ros2_control would still call write().
+  return hardware_interface::CallbackReturn::ERROR;
 }
 
 hardware_interface::CallbackReturn CubeMarsSystemHardware::on_deactivate(
   const rclcpp_lifecycle::State & /*previous_state*/)
 {
+  active_ = false;
   return hardware_interface::CallbackReturn::SUCCESS;
 }
 
@@ -362,7 +475,12 @@ hardware_interface::return_type CubeMarsSystemHardware::read(
     if (it != can_ids_.end())
     {
       int i = std::distance(can_ids_.begin(), it);
+      if (!connected_[i])
+      {
+        continue;
+      }
       all_ids[i] = true;
+      last_frame_times_[i] = std::chrono::steady_clock::now();
       pos_int = read_data[0] << 8 | read_data[1];
       if (std::abs(pos_int) >= 32000)
       {
@@ -379,9 +497,27 @@ hardware_interface::return_type CubeMarsSystemHardware::read(
   // check if all CAN IDs have received a message
   for (std::size_t i = 0; i < info_.joints.size(); i++)
   {
-    if (!all_ids[i])
+    if (!connected_[i])
     {
-      RCLCPP_WARN(
+      // Simulated joint: it is always where it was told to be.
+      if (!std::isnan(hw_commands_positions_[i])) {
+        hw_states_positions_[i] = hw_commands_positions_[i];
+      }
+    }
+    else if (!all_ids[i])
+    {
+      const std::chrono::duration<double> silence =
+        std::chrono::steady_clock::now() - last_frame_times_[i];
+      if (active_ && silence.count() > feedback_timeout_)
+      {
+        RCLCPP_FATAL(
+          rclcpp::get_logger("CubeMarsSystemHardware"),
+          "Stopping the arm: %s (CAN ID %u) sent no data for %.2f s.",
+          info_.joints[i].name.c_str(), can_ids_[i], silence.count());
+        active_ = false;
+        return hardware_interface::return_type::ERROR;
+      }
+      RCLCPP_DEBUG(
         rclcpp::get_logger("CubeMarsSystemHardware"),
         "No CAN message received from CAN ID: %u. ",
         can_ids_[i]);
@@ -430,7 +566,7 @@ hardware_interface::return_type CubeMarsSystemHardware::write(
 {
   for (std::size_t i = 0; i < info_.joints.size(); i++)
   {
-    if (!read_only_[i])
+    if (connected_[i] && !read_only_[i])
     {
       switch (control_mode_[i])
       {

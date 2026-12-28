@@ -32,6 +32,7 @@ xbox_joint_servo:
     deadband: 0.12
     publish_rate: 30.0
     command_duration: 0.12   # seconds per trajectory point
+    joy_timeout: 0.3         # seconds without /joy before stopping
 
     arm_topic: /arm_controller/joint_trajectory
     joint_state_topic: /joint_states

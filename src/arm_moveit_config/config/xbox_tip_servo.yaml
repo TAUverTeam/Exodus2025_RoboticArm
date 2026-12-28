@@ -1,0 +1,24 @@
+xbox_tip_servo:
+  ros__parameters:
+    # Tip speeds at full stick deflection. LB (turbo) multiplies them.
+    linear_speed: 0.05       # m/s
+    angular_speed: 0.25      # rad/s, gripper pitch and roll
+    turbo_multiplier: 1.8
+
+    # J2-J3, J3-J4, J4-grip point [m]. The last one is the URDF distance to the
+    # finger mount; measure the real grip point on the arm.
+    link_lengths: [0.400, 0.4528, 0.213]
+
+    # Highest joint speeds (rad/s). The tip slows down to respect them.
+    joint_velocity_scales: [0.25, 0.25, 0.20, 0.30, 0.35]
+    joint_lower_limits: [-3.10, -1.50, -2.40, -3.10, -3.10]
+    joint_upper_limits: [ 3.10,  1.50,  2.40,  3.10,  3.10]
+
+    deadman_button: 5        # RB
+    turbo_button: 4          # LB
+    base_frame_button: 6     # Back, only while RB is released
+    gripper_frame_button: 7  # Start, only while RB is released
+    deadband: 0.12
+    publish_rate: 30.0
+    command_duration: 0.12
+    joy_timeout: 0.3         # seconds without /joy before stopping
