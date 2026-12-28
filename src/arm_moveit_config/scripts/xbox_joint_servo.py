@@ -122,6 +122,9 @@ class XboxJointServo(Node):
             JointState, joint_state_topic, self._js_cb, 50)
 
         self.latest_joy: Optional[Joy] = None
+        self.last_message_time = None
+        # True from a link loss (or startup) until the deadman is seen released.
+        self.link_lost = True
         self.prev_buttons: List[int] = []
         self.current_positions: Dict[str, float] = {}
         # Commanded positions are integrated server-side so that holding a stick
@@ -147,6 +150,7 @@ class XboxJointServo(Node):
     # ------------------------------------------------------------------
     def _joy_cb(self, msg: Joy) -> None:
         self.latest_joy = msg
+        self.last_message_time = self.get_clock().now()
 
     def _js_cb(self, msg: JointState) -> None:
         for name, pos in zip(msg.name, msg.position):
@@ -229,6 +233,12 @@ class XboxJointServo(Node):
         if joy is None:
             return
 
+        # /joy autorepeats at 30 Hz, so silence means the controller or link is gone.
+        age = (now - self.last_message_time).nanoseconds * 1e-9
+        if age > 0.3:
+            self.link_lost = True
+            return
+
         # Sanity warn if axes layout looks wrong (Linux Xbox joy has 8 axes).
         if len(joy.axes) < 6 and not self.warned_axes:
             self.get_logger().warn(
@@ -246,10 +256,14 @@ class XboxJointServo(Node):
             and joy.buttons[self.deadman_button])
 
         if not deadman_pressed:
+            self.link_lost = False
             # Sync command state to measurement so the next press starts fresh.
             if self.have_state:
                 for n in self.joint_names:
                     self.commanded_positions[n] = self.current_positions[n]
+            return
+
+        if self.link_lost:
             return
 
         if not self.have_state:
