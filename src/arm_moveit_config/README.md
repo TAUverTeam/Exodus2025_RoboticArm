@@ -64,6 +64,7 @@ Tip mode (hold RB to move, LB for turbo):
 
 The arm stops when the controller or link is lost for 0.3 s, and moves again only after RB is released and pressed.
 Tip mode has been checked in simulation only, not on the arm.
+Never use tip mode with a partial `connected_joints` list: it needs the real angle of every joint.
 
 ## TODO: Complete Configuration
 

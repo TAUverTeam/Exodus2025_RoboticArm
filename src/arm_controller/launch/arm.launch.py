@@ -43,10 +43,19 @@ def generate_launch_description():
             description="YAML file with the controllers configuration.",
         )
     )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "connected_joints",
+            default_value="all",
+            description="Bench tests only: joints with a motor connected, e.g. Joint_1,Joint_3. "
+                        "The others are simulated.",
+        )
+    )
 
     # Initialize Arguments
     use_fake_hardware = LaunchConfiguration("use_fake_hardware")
     can_interface = LaunchConfiguration("can_interface")
+    connected_joints = LaunchConfiguration("connected_joints")
     use_rviz = LaunchConfiguration("use_rviz")
     controllers_file = LaunchConfiguration("controllers_file")
 
@@ -62,6 +71,8 @@ def generate_launch_description():
             use_fake_hardware,
             " can_interface:=",
             can_interface,
+            " connected_joints:=",
+            connected_joints,
         ]
     )
     robot_description = {

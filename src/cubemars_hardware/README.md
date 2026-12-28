@@ -7,7 +7,7 @@ The package assumes that the motor is setup in servo mode.
 
 To adjust the motor settings you connect the motor with the R-link and use the "Upper Computer" program. More information is available on the CubeMars [Technical Support and Download page](https://www.cubemars.com/article.php?id=261).
 
-Make sure that you enable "Send status over CAN" (called `send_can_status` in AppParams). Otherwise the state interfaces will not work properly. Also, the upload frequency of the actuators should be at least as fast as the update rate of the controller manager. If no CAN message is received during one update loop you will get a warning in the `read` function.
+Make sure that you enable "Send status over CAN" (called `send_can_status` in AppParams). Otherwise the state interfaces will not work properly. Also, the upload frequency of the actuators should be at least as fast as the update rate of the controller manager. A connected motor that sends nothing for `feedback_timeout` seconds stops the hardware interface.
 
 Example motor settings can be found in [our main repo](https://github.com/OpenFieldAutomation-OFA/ros-weed-control/tree/main/.motor_params/cubemars).
 
@@ -47,6 +47,10 @@ An example `ros2_control` URDF config with this hardware interface can be found 
 
 `hardware` tag:
 - `can_interface`: name of the Linux CAN interface, e. g. `can0`
+- `connected_joints`: OPTIONAL. `all` (default), or the names of the joints with a motor on the bus, separated by commas without spaces. For bench tests only: the other joints get no CAN commands, and their reported position just follows the command.
+- `feedback_timeout`: OPTIONAL. Seconds without a CAN message from a connected motor before the hardware interface stops. Defaults to `0.3`.
+
+The hardware interface does not start until every connected motor has reported. After it stops, no more commands are sent; relaunch to continue.
 
 `joint` tag:
 - `can_id`: CAN ID of the actuator

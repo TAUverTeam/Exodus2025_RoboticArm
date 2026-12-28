@@ -1,12 +1,15 @@
 <?xml version="1.0"?>
 <robot name="cubemars_test" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
+  <xacro:arg name="connected_joints" default="all"/>
+
   <!-- ros2_control block using CubeMarsSystemHardware -->
   <ros2_control name="CubemarsSystem" type="system">
     <hardware>
       <!-- This must match the plugin class name -->
       <plugin>cubemars_hardware/CubeMarsSystemHardware</plugin>
       <param name="can_interface">slcan0</param>  <!-- or can0 -->
+      <param name="connected_joints">$(arg connected_joints)</param>
     </hardware>
 
     <!-- Five actuator joints with CAN IDs 30-34 -->

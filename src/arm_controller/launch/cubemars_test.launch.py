@@ -65,7 +65,8 @@
 
 from launch import LaunchDescription
 from launch_ros.actions import Node
-from launch.substitutions import Command, FindExecutable, PathJoinSubstitution
+from launch.actions import DeclareLaunchArgument
+from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -80,7 +81,9 @@ def generate_launch_description():
     robot_description = Command([
         FindExecutable(name="xacro"),
         " ",
-        robot_description_file
+        robot_description_file,
+        " connected_joints:=",
+        LaunchConfiguration("connected_joints"),
     ])
 
     # Controllers YAML
@@ -113,6 +116,12 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument(
+            "connected_joints",
+            default_value="all",
+            description="Bench tests only: joints with a motor connected, e.g. Joint1,Joint3. "
+                        "The others are simulated.",
+        ),
         controller_manager,
         joint_state_broadcaster_spawner,
         forward_position_controller_spawner,
