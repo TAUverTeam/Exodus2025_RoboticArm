@@ -45,6 +45,26 @@ ros2 launch arm_controller arm.launch.py use_fake_hardware:=false
 ros2 launch arm_moveit_config moveit.launch.py use_fake_hardware:=false
 ```
 
+### Drive with the Xbox Controller:
+Run one of these next to `moveit.launch.py`, never both (they command the same controller):
+```bash
+ros2 launch arm_moveit_config xbox_servo.launch.py      # each stick moves one joint
+ros2 launch arm_moveit_config xbox_tip_servo.launch.py  # sticks move the gripper tip
+```
+
+Tip mode (hold RB to move, LB for turbo):
+
+| Control | Moves |
+|---|---|
+| Left stick | forward / back, left / right |
+| RT / LT | up / down |
+| Right stick | gripper pitch, roll |
+| A / B | open / close gripper |
+| Start / Back (RB released) | directions follow the gripper / the arm base |
+
+The arm stops when the controller or link is lost for 0.3 s, and moves again only after RB is released and pressed.
+Tip mode has been checked in simulation only, not on the arm.
+
 ## TODO: Complete Configuration
 
 ### 1. SRDF Configuration (`config/arm.srdf`)

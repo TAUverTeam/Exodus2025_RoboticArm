@@ -26,8 +26,8 @@ def _clamp(value: float, lo: float, hi: float) -> float:
 
 
 class XboxJointServo(Node):
-    def __init__(self) -> None:
-        super().__init__("xbox_joint_servo")
+    def __init__(self, node_name: str = "xbox_joint_servo") -> None:
+        super().__init__(node_name)
 
         self.declare_parameter("joint_names", [
             "Joint_1", "Joint_2", "Joint_3", "Joint_4", "Joint_5",
@@ -137,7 +137,9 @@ class XboxJointServo(Node):
 
         self.timer = self.create_timer(
             1.0 / max(self.publish_rate, 1.0), self._tick)
+        self._log_ready()
 
+    def _log_ready(self) -> None:
         self.get_logger().info(
             f"xbox_joint_servo ready. Deadman=button {self.deadman_button} "
             f"(hold RB to move). Joints: {self.joint_names}")
@@ -261,20 +263,29 @@ class XboxJointServo(Node):
             if self.have_state:
                 for n in self.joint_names:
                     self.commanded_positions[n] = self.current_positions[n]
+            self._on_deadman_released(joy)
             return
 
         if self.link_lost:
             return
 
         if not self.have_state:
-            self.get_logger().warn_once(
-                "Waiting for /joint_states before commanding the arm...")
+            self.get_logger().warn(
+                "Waiting for /joint_states before commanding the arm...",
+                once=True)
             return
 
         turbo = (self.turbo_button < len(joy.buttons)
                  and joy.buttons[self.turbo_button])
         speed_mult = self.turbo_multiplier if turbo else 1.0
+        self._command_motion(joy, now, dt, speed_mult)
 
+    def _on_deadman_released(self, joy: Joy) -> None:
+        """Hook for subclasses; runs every tick while the arm may not move."""
+
+    def _command_motion(self, joy: Joy, now, dt: float,
+                        speed_mult: float) -> None:
+        """Turn the sticks into one joint command. Only runs when safe to move."""
         any_motion = False
         target_positions: List[float] = []
         for name, source, scale, lo, hi in zip(
