@@ -35,6 +35,10 @@ arm_controller:
     state_interfaces:
       - position
       - velocity
+    # Start each new trajectory from the last command, not from the lagging
+    # measured position. Teleop sends 30 trajectories per second, and starting
+    # from the measured position makes the command jump back every time.
+    open_loop_control: true
 
 servo_velocity_controller:
   ros__parameters:
