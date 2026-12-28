@@ -60,6 +60,7 @@ class XboxJointServo(Node):
         self.declare_parameter("deadband", 0.12)
         self.declare_parameter("publish_rate", 30.0)
         self.declare_parameter("command_duration", 0.12)  # seconds for each traj point
+        self.declare_parameter("joy_timeout", 0.3)  # seconds without /joy before stopping
 
         # Gripper
         self.declare_parameter("gripper_topic", "/gripper_controller/joint_trajectory")
@@ -99,6 +100,7 @@ class XboxJointServo(Node):
         self.publish_rate = float(self.get_parameter("publish_rate").value)
         self.command_duration = float(
             self.get_parameter("command_duration").value)
+        self.joy_timeout = float(self.get_parameter("joy_timeout").value)
 
         self.gripper_topic = self.get_parameter("gripper_topic").value
         self.gripper_joint = self.get_parameter("gripper_joint").value
@@ -157,8 +159,11 @@ class XboxJointServo(Node):
     def _js_cb(self, msg: JointState) -> None:
         for name, pos in zip(msg.name, msg.position):
             self.current_positions[name] = pos
+        # A motor that has not reported yet shows up as NaN, and clamping NaN
+        # would command that joint to its upper limit.
         self.have_state = all(
-            n in self.current_positions for n in self.joint_names)
+            math.isfinite(self.current_positions.get(n, math.nan))
+            for n in self.joint_names)
 
     # ------------------------------------------------------------------
     # Source decoding
@@ -237,7 +242,7 @@ class XboxJointServo(Node):
 
         # /joy autorepeats at 30 Hz, so silence means the controller or link is gone.
         age = (now - self.last_message_time).nanoseconds * 1e-9
-        if age > 0.3:
+        if age > self.joy_timeout:
             self.link_lost = True
             return
 
@@ -271,7 +276,7 @@ class XboxJointServo(Node):
 
         if not self.have_state:
             self.get_logger().warn(
-                "Waiting for /joint_states before commanding the arm...",
+                "Waiting for all joints to report before commanding the arm...",
                 once=True)
             return
 
